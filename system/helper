@@ -1,0 +1,207 @@
+#!/usr/bin/env python3
+"""Auto Clicker helper. Runs as root through sudo: `helper hold`.
+
+Builds a USB gadget with a keyboard and a mouse, prints "ready", then reads
+commands from stdin, one per line:
+    k MODS USAGE    keyboard state: modifier bits and one HID usage (0 = none)
+    m BUTTONS       mouse button bits
+    x               release everything
+When stdin closes (the app quit or crashed), it releases everything and takes
+the gadget down, so the computer sees the keyboard unplugged: no stuck keys.
+"""
+import collections
+import os
+import select
+import signal
+import subprocess
+import sys
+import time
+
+CFS = "/sys/kernel/config"
+G = CFS + "/usb_gadget/clicker"
+
+# Standard boot keyboard (8-byte reports, with LED output report).
+KBD_DESC = bytes.fromhex(
+    "05010906a101050719e029e71500250175019508810295017508810395057501"
+    "0508190129059102950175039103950675081500256505071900296581 00c0".replace(" ", ""))
+# Mouse: 5 buttons, X, Y, wheel (4-byte reports).
+MOUSE_DESC = bytes.fromhex(
+    "05010902a1010901a1000509190129051500250195057501810295017503 8101"
+    "0501093009310938158125 7f750895038106c0c0".replace(" ", ""))
+
+
+def put(path, value):
+    with open(path, "wb" if isinstance(value, bytes) else "w") as f:
+        f.write(value)
+
+
+def get(path):
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+displaced = []
+
+
+def teardown():
+    if os.path.isdir(G):
+        try:
+            put(G + "/UDC", "\n")
+        except OSError:
+            pass
+        for link in ("hid.kbd", "hid.mouse"):
+            try:
+                os.unlink(f"{G}/configs/c.1/{link}")
+            except OSError:
+                pass
+        for d in ("configs/c.1/strings/0x409", "configs/c.1", "functions/hid.kbd",
+                  "functions/hid.mouse", "strings/0x409", ""):
+            try:
+                os.rmdir(f"{G}/{d}".rstrip("/"))
+            except OSError:
+                pass
+    for gadget, udc in displaced:       # give the port back to whoever had it
+        try:
+            put(gadget + "/UDC", udc)
+        except OSError:
+            pass
+
+
+def node_for(function):
+    """/dev path of a hid function's character device."""
+    majmin = get(f"{G}/functions/{function}/dev")
+    for line in get(f"/sys/dev/char/{majmin}/uevent").splitlines():
+        if line.startswith("DEVNAME="):
+            return "/dev/" + line[8:]
+    return None
+
+
+def setup():
+    udcs = sorted(os.listdir("/sys/class/udc")) if os.path.isdir("/sys/class/udc") else []
+    if not udcs:
+        raise RuntimeError("no usb device port")
+    udc = udcs[0]
+    subprocess.run(["modprobe", "libcomposite"], capture_output=True)
+    if not os.path.ismount(CFS):
+        subprocess.run(["mount", "-t", "configfs", "none", CFS], check=True)
+    teardown()                                  # leftovers from a crash
+    displaced.clear()
+    for name in os.listdir(CFS + "/usb_gadget"):
+        path = f"{CFS}/usb_gadget/{name}"
+        cur = get(path + "/UDC")
+        if path != G and cur:
+            displaced.append((path, cur))
+            put(path + "/UDC", "\n")
+    os.makedirs(G + "/strings/0x409", exist_ok=True)
+    put(G + "/idVendor", "0x1d6b")
+    put(G + "/idProduct", "0x0104")
+    put(G + "/bcdDevice", "0x0100")
+    put(G + "/bcdUSB", "0x0200")
+    put(G + "/strings/0x409/manufacturer", "M5Stack")
+    put(G + "/strings/0x409/product", "CardputerZero Clicker")
+    put(G + "/strings/0x409/serialnumber", "CLICKER001")
+    os.makedirs(G + "/configs/c.1/strings/0x409", exist_ok=True)
+    put(G + "/configs/c.1/strings/0x409/configuration", "Keyboard and mouse")
+    put(G + "/configs/c.1/MaxPower", "100")
+    for fn, proto, length, desc in (("hid.kbd", 1, 8, KBD_DESC), ("hid.mouse", 2, 4, MOUSE_DESC)):
+        os.makedirs(f"{G}/functions/{fn}", exist_ok=True)
+        put(f"{G}/functions/{fn}/protocol", str(proto))
+        put(f"{G}/functions/{fn}/subclass", "1")
+        put(f"{G}/functions/{fn}/report_length", str(length))
+        put(f"{G}/functions/{fn}/report_desc", desc)
+        if not os.path.lexists(f"{G}/configs/c.1/{fn}"):
+            os.symlink(f"{G}/functions/{fn}", f"{G}/configs/c.1/{fn}")
+    try:
+        put(G + "/UDC", udc)
+    except OSError:
+        raise RuntimeError("port busy")
+    nodes = {}
+    deadline = time.monotonic() + 3
+    while time.monotonic() < deadline:
+        nodes = {fn: node_for(fn) for fn in ("hid.kbd", "hid.mouse")}
+        if all(n and os.path.exists(n) for n in nodes.values()):
+            break
+        time.sleep(0.05)
+    else:
+        raise RuntimeError("gadget setup failed")
+    return udc, nodes
+
+
+def main():
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    signal.signal(signal.SIGHUP, lambda *_: sys.exit(0))
+    if sys.argv[1:] != ["hold"]:
+        print("error usage: helper hold", flush=True)
+        return
+    try:
+        udc, nodes = setup()
+    except Exception as e:
+        teardown()
+        print(f"error {e}", flush=True)
+        return
+    kbd = os.open(nodes["hid.kbd"], os.O_WRONLY | os.O_NONBLOCK)
+    mouse = os.open(nodes["hid.mouse"], os.O_WRONLY | os.O_NONBLOCK)
+    queues = {kbd: collections.deque(maxlen=256), mouse: collections.deque(maxlen=256)}
+    state_path = f"/sys/class/udc/{udc}/state"
+    print("ready", flush=True)
+
+    buf, next_state_check, connected = b"", 0.0, False
+    try:
+        while True:
+            now = time.monotonic()
+            if now >= next_state_check:
+                connected = get(state_path) == "configured"
+                next_state_check = now + 0.25
+                if not connected:           # nobody to read them: don't pile up
+                    for q in queues.values():
+                        q.clear()
+            want = [fd for fd, q in queues.items() if q]
+            r, w, _ = select.select([0], want, [], 0.05)
+            if 0 in r:
+                data = os.read(0, 4096)
+                if not data:
+                    break
+                buf += data
+                while b"\n" in buf:
+                    line, buf = buf.split(b"\n", 1)
+                    parts = line.split()
+                    if not parts:
+                        continue
+                    if parts[0] == b"k" and len(parts) == 3:
+                        mods, usage = int(parts[1]) & 0xFF, int(parts[2]) & 0xFF
+                        queues[kbd].append(bytes([mods, 0, usage, 0, 0, 0, 0, 0]))
+                    elif parts[0] == b"m" and len(parts) == 2:
+                        queues[mouse].append(bytes([int(parts[1]) & 0x1F, 0, 0, 0]))
+                    elif parts[0] == b"x":
+                        queues[kbd].append(bytes(8))
+                        queues[mouse].append(bytes(4))
+            for fd in w:
+                try:
+                    os.write(fd, queues[fd][0])
+                    queues[fd].popleft()
+                except BlockingIOError:
+                    pass
+                except OSError:             # unplugged mid-write
+                    queues[fd].clear()
+    finally:
+        # Let go of everything, give the host a moment to read it, then unplug.
+        for fd, size in ((kbd, 8), (mouse, 4)):
+            for _ in range(10):
+                try:
+                    os.write(fd, bytes(size))
+                    break
+                except BlockingIOError:
+                    time.sleep(0.01)
+                except OSError:
+                    break
+        time.sleep(0.05)
+        os.close(kbd)
+        os.close(mouse)
+        teardown()
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,43 @@
+{
+  "app_name": "Auto Clicker",
+  "package_name": "clicker",
+  "version": "1.1.0-1",
+  "store": {
+    "summary": "Click or hold any key, key combo or mouse button on a computer",
+    "description": "Turns the CardputerZero into a USB keyboard and mouse for a computer and clicks a chosen mouse button, key or key combo (like Ctrl+C) on a timer, or holds it down. Set the interval (10 ms to 60 s), how long each click is held, and a start delay to position the pointer. Choose a key by pressing it. If the app closes for any reason, the virtual keyboard unplugs itself, so keys can never get stuck. Side switch on Slave, right-hand USB-C port. Starting the USB connection asks for your password once through sudo; the app itself runs as you. Check a game's rules before using it there.",
+    "locales": {
+      "ja": {
+        "summary": "パソコンで任意のキー、組み合わせキー、マウスボタンを連打または長押し"
+      },
+      "zh-CN": {
+        "summary": "在电脑上连点或按住任意按键、组合键或鼠标按键"
+      }
+    },
+    "icon": "store/clicker_icon.png",
+    "screenshots": [
+      "store/screenshots/screenshot-0.png",
+      "store/screenshots/screenshot-1.png",
+      "store/screenshots/screenshot-2.png",
+      "store/screenshots/screenshot-3.png"
+    ],
+    "categories": [
+      "System Tools"
+    ],
+    "permissions": {
+      "camera": false,
+      "microphone": false,
+      "imu": false,
+      "network": false,
+      "additional_hardware": false,
+      "background_service": false,
+      "external_display": false
+    },
+    "author": {
+      "display_name": "R0GUEP1CKLE",
+      "github": "R0GUEP1CKLE"
+    },
+    "source_repo": "https://github.com/R0GUEP1CKLE/clicker",
+    "license": "MIT",
+    "share_code": "CLIK"
+  }
+}
