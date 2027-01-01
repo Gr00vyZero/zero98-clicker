@@ -9,7 +9,7 @@ import time
 
 import keymap
 
-HELPER = "/usr/lib/clicker/helper"
+HELPER = "/usr/lib/zero98-clicker/helper"
 UNDER_GH0ST = "GH0ST_SHELL_FD" in os.environ
 
 
