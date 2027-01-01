@@ -1,7 +1,7 @@
 {
   "app_name": "Zero98 Clicker",
   "package_name": "zero98-clicker",
-  "version": "1.3.0-1",
+  "version": "1.3.1-1",
   "store": {
     "summary": "Click or hold any key, key combo or mouse button on a computer",
     "description": "Turns the CardputerZero into a USB keyboard and mouse for a computer and clicks a chosen mouse button, key or key combo (like Ctrl+C) on a timer, or holds it down. Set the interval (10 ms to 60 s), how long each click is held, and a start delay to position the pointer. Choose a key by pressing it. If the app closes for any reason, the virtual keyboard unplugs itself, so keys can never get stuck. Side switch on Slave, right-hand USB-C port. Starting the USB connection asks for your password once through sudo; the app itself runs as you. Check a game's rules before using it there. Windows 98 look, with light and dark themes (W switches). (Formerly Auto Clicker.)",

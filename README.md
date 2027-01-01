@@ -9,10 +9,10 @@ Turn a CardputerZero into a USB keyboard and mouse that clicks or holds any key,
 An app for the [M5Stack CardputerZero](https://docs.m5stack.com/en/CardputerZero). Works on the stock OS and on Gh0st OS.
 
 ## Install
-Download `zero98-clicker_1.3.0-1_arm64.deb` from [Releases](https://github.com/Gr00vyZero/zero98-clicker/releases), then on the CardputerZero:
+Download `zero98-clicker_1.3.1-1_arm64.deb` from [Releases](https://github.com/Gr00vyZero/zero98-clicker/releases), then on the CardputerZero:
 
 ```
-sudo apt install ~/Downloads/zero98-clicker_1.3.0-1_arm64.deb
+sudo apt install ~/Downloads/zero98-clicker_1.3.1-1_arm64.deb
 ```
 
 ## Using it
