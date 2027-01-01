@@ -1,0 +1,9 @@
+#!/bin/sh
+set -e
+# Versions of clicker before 1.1.0 installed a passwordless sudo rule. Those packages removed it
+# themselves when upgraded, but someone coming straight from one of them to zero98-clicker skips that
+# step, so take it away here. (It was only ever ours.)
+if [ "$1" = configure ] && [ -f /etc/sudoers.d/clicker ]; then
+    rm -f /etc/sudoers.d/clicker
+fi
+exit 0

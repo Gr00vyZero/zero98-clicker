@@ -170,11 +170,15 @@ def main():
                     parts = line.split()
                     if not parts:
                         continue
-                    if parts[0] == b"k" and len(parts) == 3:
-                        mods, usage = int(parts[1]) & 0xFF, int(parts[2]) & 0xFF
+                    try:
+                        nums = [int(p) for p in parts[1:]]
+                    except ValueError:
+                        continue                # a garbled line: ignore it, don't crash
+                    if parts[0] == b"k" and len(nums) == 2:
+                        mods, usage = nums[0] & 0xFF, nums[1] & 0xFF
                         queues[kbd].append(bytes([mods, 0, usage, 0, 0, 0, 0, 0]))
-                    elif parts[0] == b"m" and len(parts) == 2:
-                        queues[mouse].append(bytes([int(parts[1]) & 0x1F, 0, 0, 0]))
+                    elif parts[0] == b"m" and len(nums) == 1:
+                        queues[mouse].append(bytes([nums[0] & 0x1F, 0, 0, 0]))
                     elif parts[0] == b"x":
                         queues[kbd].append(bytes(8))
                         queues[mouse].append(bytes(4))
